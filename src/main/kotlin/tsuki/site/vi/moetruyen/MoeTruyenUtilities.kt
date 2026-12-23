@@ -1,5 +1,8 @@
 package tsuki.site.vi.moetruyen
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.Headers
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,8 +46,12 @@ internal suspend fun resolve(
 		val json = JSONObject().apply { put("pageIndexes", JSONArray((start until end).toList())) }
 		val url = urlBuilder(apiDomain).addEncodedPathSegments("$apiSuffix/chapters/$chapterId/page-access").build()
 		val response = runCatching {
-			webClient.httpPost(url, json, postHeaders).parseJson()
-		}.getOrNull() ?: break
+            webClient.httpPost(url, json, postHeaders).parseJson()
+        }.onFailure {
+            if (it is CancellationException) {
+                currentCoroutineContext().ensureActive()
+            }
+        }.getOrNull() ?: break
 		val arr = response.optJSONObject("data")?.optJSONArray("pages") ?: continue
 
 		for (i in 0 until arr.length()) {
@@ -60,15 +67,19 @@ internal suspend fun resolve(
 					val local = File(cache, "$uid.webp")
 
 					if (!local.exists() || local.length() == 0L) {
-						runCatching {
-							val raw = webClient.httpGet(download).body.bytes()
-							if (raw.size >= 4 && raw[0] == 0x49.toByte() && raw[1] == 0x4D.toByte() &&
-								raw[2] == 0x47.toByte() && raw[3] == 0x58.toByte()
-							) {
-								val decrypted = ImageDecryptor.decrypt(raw, grant, key)
-								local.outputStream().use { it.write(decrypted.data, decrypted.offset, decrypted.size) }
-							} else local.writeBytes(raw)
-						}
+                        runCatching {
+                            val raw = webClient.httpGet(download).body.bytes()
+                            if (raw.size >= 4 && raw[0] == 0x49.toByte() && raw[1] == 0x4D.toByte() &&
+                                raw[2] == 0x47.toByte() && raw[3] == 0x58.toByte()
+                            ) {
+                                val decrypted = ImageDecryptor.decrypt(raw, grant, key)
+                                local.outputStream().use { it.write(decrypted.data, decrypted.offset, decrypted.size) }
+                            } else local.writeBytes(raw)
+                        }.onFailure {
+                            if (it is CancellationException) {
+                                currentCoroutineContext().ensureActive()
+                            }
+                        }
 					}
 
 					val finalUrl = if (local.exists() && local.length() > 0L) "file://" + local.absolutePath else download

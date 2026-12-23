@@ -288,15 +288,15 @@ internal class MimiHentai(context: MangaLoaderContext) :
 
 		val byId = segments.associateBy { it.id }
 		val result = context.createBitmap(fullW, fullH)
-		for (dst in segments) {
-			val src = byId[dst.srcId] ?: continue
-			val drawW = minOf(dst.w, sw - src.x, fullW - dst.x)
-			val drawH = minOf(dst.h, sh - src.y, fullH - dst.y)
+        for ((_, x, y, w, h, srcId) in segments) {
+            val src = byId[srcId] ?: continue
+            val drawW = minOf(w, sw - src.x, fullW - x)
+            val drawH = minOf(h, sh - src.y, fullH - y)
 			if (drawW <= 0 || drawH <= 0) continue
 			result.drawBitmap(
 				working,
 				Rect(src.x, src.y, src.x + drawW, src.y + drawH),
-				Rect(dst.x, dst.y, dst.x + drawW, dst.y + drawH),
+				Rect(x, y, x + drawW, y + drawH),
 			)
 		}
 
